@@ -7,6 +7,7 @@ use FluxErp\Settings\CoreSettings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 class FluxLicenseSendUpdate extends Command
 {
@@ -51,6 +52,8 @@ class FluxLicenseSendUpdate extends Command
                     ])
                     ->all(),
                 'domain' => strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+                // FinAPI is billed per user who links accounts, older servers ignore the key
+                ...$this->finapiUsers(),
             ]
         );
 
@@ -61,5 +64,25 @@ class FluxLicenseSendUpdate extends Command
         }
 
         $this->info('Successfully sent update to flux.team-nifty.com');
+    }
+
+    /**
+     * Read from the table, not the model: flux-finapi is optional, and older versions have no is_active yet.
+     */
+    protected function finapiUsers(): array
+    {
+        if (! Schema::hasTable('finapi_users') || ! Schema::hasColumn('finapi_users', 'is_active')) {
+            return [];
+        }
+
+        return [
+            'finapi_users' => DB::table('finapi_users')
+                ->join('users', 'users.id', '=', 'finapi_users.user_id')
+                ->where('finapi_users.is_active', true)
+                ->where('users.is_active', true)
+                ->whereNull('users.deleted_at')
+                ->distinct()
+                ->count('finapi_users.user_id'),
+        ];
     }
 }
