@@ -75,7 +75,7 @@ class FluxLicenseSendUpdate extends Command
     {
         return User::query()
             ->where('is_active', true)
-            ->whereHas('roles', fn ($query) => $query->where('name', 'Super Admin'))
+            ->whereHas('roles', fn ($query) => $query->where('name', 'Super Admin')->where('guard_name', 'web'))
             ->orderBy('id')
             ->get(['id', 'name', 'email'])
             ->map(fn (User $user): array => ['name' => $user->name, 'email' => $user->email])
