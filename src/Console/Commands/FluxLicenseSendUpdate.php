@@ -54,6 +54,8 @@ class FluxLicenseSendUpdate extends Command
                 'domain' => strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
                 // FinAPI is billed per user who links accounts, older servers ignore the key
                 ...$this->finapiUsers(),
+                // the release newsletter goes to these, older servers ignore the key
+                'super_admins' => $this->superAdmins(),
             ]
         );
 
@@ -64,6 +66,20 @@ class FluxLicenseSendUpdate extends Command
         }
 
         $this->info('Successfully sent update to flux.team-nifty.com');
+    }
+
+    /**
+     * Match the role by name in the query: User::role() throws when the role does not exist.
+     */
+    protected function superAdmins(): array
+    {
+        return User::query()
+            ->where('is_active', true)
+            ->whereHas('roles', fn ($query) => $query->where('name', 'Super Admin')->where('guard_name', 'web'))
+            ->orderBy('id')
+            ->get(['id', 'name', 'email'])
+            ->map(fn (User $user): array => ['name' => $user->name, 'email' => $user->email])
+            ->all();
     }
 
     /**
