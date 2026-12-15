@@ -5,9 +5,11 @@ namespace TeamNiftyGmbH\FluxLicense\Http\Controllers;
 use FluxErp\Facades\Action;
 use FluxErp\Models\Tenant;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Ramsey\Uuid\Uuid;
 
 /**
@@ -42,22 +44,34 @@ class FiskalyTseDeviceController
             'api_secret' => 'required|string|max:255',
         ]);
 
-        // A tenant has one fiskaly unit; a second call must never replace a key that already signs.
+        // A tenant has one fiskaly unit; a second call must never replace a key that already signs, nor add a
+        // device next to one made by hand.
         if ($this->fiskalyDevices($tenant)->exists()) {
             return response()->json(['created' => false]);
         }
 
-        $this->createAction()::make([
-            // Fixed per tenant, so two racing calls end in a unique violation instead of two devices.
-            'uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, 'flux-license:fiskaly:tenant:' . $tenant->getKey())->toString(),
-            'tenant_id' => $tenant->getKey(),
-            'name' => 'fiskaly Cloud TSE',
-            'provider' => 'fiskaly',
-            'fiskaly_api_key' => $validated['api_key'],
-            'fiskaly_api_secret' => $validated['api_secret'],
-        ])
-            ->validate()
-            ->execute();
+        try {
+            $this->createAction()::make([
+                // Fixed per tenant, so two racing calls end in a unique violation instead of two devices.
+                'uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, 'flux-license:fiskaly:tenant:' . $tenant->getKey())->toString(),
+                'tenant_id' => $tenant->getKey(),
+                'name' => 'fiskaly Cloud TSE',
+                'provider' => 'fiskaly',
+                'fiskaly_api_key' => $validated['api_key'],
+                'fiskaly_api_secret' => $validated['api_secret'],
+            ])
+                ->validate()
+                ->execute();
+        } catch (UniqueConstraintViolationException) {
+            return response()->json(['created' => false]);
+        } catch (ValidationException $e) {
+            // The fixed uuid is taken: a parallel call stored its key a moment earlier.
+            if (array_key_exists('uuid', $e->errors())) {
+                return response()->json(['created' => false]);
+            }
+
+            throw $e;
+        }
 
         return response()->json(['created' => true], 201);
     }
@@ -100,7 +114,6 @@ class FiskalyTseDeviceController
         return app($this->createAction()::models()[0])
             ->newQuery()
             ->where('tenant_id', $tenant->getKey())
-            ->where('provider', 'fiskaly')
-            ->whereNotNull('fiskaly_api_key');
+            ->where('provider', 'fiskaly');
     }
 }

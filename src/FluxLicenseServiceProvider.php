@@ -34,9 +34,10 @@ class FluxLicenseServiceProvider extends ServiceProvider
         Route::middleware('throttle:10,1')
             ->get('api/flux-license/system-status', SystemStatusController::class);
 
-        Route::middleware(['throttle:10,1', AuthenticateLicenseKey::class])
+        // The license server calls this once per tenant and run, so the limit is wider than the status check's.
+        Route::middleware(['throttle:60,1', AuthenticateLicenseKey::class])
             ->prefix('api/flux-license/fiskaly/tenants/{tenant}')
-            ->whereNumber('tenant')
+            ->where(['tenant' => '\\d{1,18}'])
             ->group(function (): void {
                 Route::get('/', [FiskalyTseDeviceController::class, 'show']);
                 Route::post('/', [FiskalyTseDeviceController::class, 'store']);

@@ -63,6 +63,12 @@ describe('authorization', function (): void {
     })->with(['GET', 'POST']);
 });
 
+it('rejects every token while the instance has no license key', function (string $token): void {
+    FluxErp\Settings\CoreSettings::fake(['license_key' => null]);
+
+    $this->getJson($this->url, ['Authorization' => 'Bearer ' . $token])->assertUnauthorized();
+})->with(['', 'null', 'test-license-key-12345']);
+
 describe('GET tenant', function (): void {
     it('returns the master data a fiskaly unit needs', function (): void {
         $this->getJson($this->url, $this->auth)
@@ -165,6 +171,37 @@ describe('POST tse device', function (): void {
             ->assertExactJson(['created' => false]);
 
         expect(PosTseDevice::query()->sole()->fiskaly_api_key)->toBe('first');
+    });
+
+    it('adds no device next to a fiskaly device made by hand without a key', function (): void {
+        PosTseDevice::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'name' => 'by hand',
+            'provider' => 'fiskaly',
+        ]);
+
+        $this->postJson($this->url, ['api_key' => 'k', 'api_secret' => 's'], $this->auth)
+            ->assertOk()
+            ->assertExactJson(['created' => false]);
+
+        expect(PosTseDevice::query()->count())->toBe(1);
+    });
+
+    it('answers created false when a parallel call took the fixed uuid', function (): void {
+        // The other call's device exists but is not visible as fiskaly yet, as between check and insert.
+        PosTseDevice::query()->create([
+            'uuid' => Ramsey\Uuid\Uuid::uuid5(
+                Ramsey\Uuid\Uuid::NAMESPACE_URL,
+                'flux-license:fiskaly:tenant:' . $this->tenant->getKey()
+            )->toString(),
+            'tenant_id' => $this->tenant->getKey(),
+            'name' => 'parallel',
+            'provider' => 'pending',
+        ]);
+
+        $this->postJson($this->url, ['api_key' => 'k', 'api_secret' => 's'], $this->auth)
+            ->assertOk()
+            ->assertExactJson(['created' => false]);
     });
 
     it('requires key and secret', function (): void {
