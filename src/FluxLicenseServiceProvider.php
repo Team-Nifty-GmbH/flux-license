@@ -18,7 +18,9 @@ use TeamNiftyGmbH\FluxLicense\Console\Commands\FluxLicenseSendUpdate;
 use TeamNiftyGmbH\FluxLicense\Console\Commands\Install;
 use TeamNiftyGmbH\FluxLicense\Console\Commands\MaintenanceBegin;
 use TeamNiftyGmbH\FluxLicense\Console\Commands\MaintenanceEnd;
+use TeamNiftyGmbH\FluxLicense\Http\Controllers\FiskalyTseDeviceController;
 use TeamNiftyGmbH\FluxLicense\Http\Controllers\SystemStatusController;
+use TeamNiftyGmbH\FluxLicense\Http\Middleware\AuthenticateLicenseKey;
 use TeamNiftyGmbH\FluxLicense\Jobs\ReportUserActivation;
 use TeamNiftyGmbH\FluxLicense\Listeners\ReportInstalledPackages;
 use TeamNiftyGmbH\FluxLicense\Livewire\ConfirmBillableUserActivation;
@@ -29,6 +31,14 @@ class FluxLicenseServiceProvider extends ServiceProvider
     {
         Route::middleware('throttle:10,1')
             ->get('api/flux-license/system-status', SystemStatusController::class);
+
+        Route::middleware(['throttle:10,1', AuthenticateLicenseKey::class])
+            ->prefix('api/flux-license/fiskaly/tenants/{tenant}')
+            ->whereNumber('tenant')
+            ->group(function (): void {
+                Route::get('/', [FiskalyTseDeviceController::class, 'show']);
+                Route::post('/', [FiskalyTseDeviceController::class, 'store']);
+            });
 
         $this->loadJsonTranslationsFrom(__DIR__ . '/../lang');
 
