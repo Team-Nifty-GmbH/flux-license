@@ -31,7 +31,8 @@
         "laravel/pint": "^1.25",
         "orchestra/testbench": "^11.0",
         "pestphp/pest": "^5.3",
-        "pestphp/pest-plugin-livewire": "^5.0"
+        "pestphp/pest-plugin-livewire": "^5.0",
+        "spatie/laravel-flare": "^3.6"
     },
     "scripts": {
         "post-autoload-dump": "@php ./vendor/bin/testbench package:discover --ansi",

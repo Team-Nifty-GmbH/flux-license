@@ -178,3 +178,10 @@ describe('POST tse device', function (): void {
             ->assertNotFound();
     });
 });
+
+it('keeps the unit key out of flare reports', function (): void {
+    expect(app(Spatie\FlareClient\Support\Redactor::class)->censorBody([
+        'api_key' => 'unit-key',
+        'api_secret' => 'unit-secret',
+    ]))->not->toContain('unit-key')->not->toContain('unit-secret');
+});

@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Livewire\ComponentHookRegistry;
+use Spatie\LaravelFlare\FlareConfig;
+use Spatie\LaravelFlare\FlareServiceProvider;
 use TeamNiftyGmbH\FluxLicense\Console\Commands\FluxLicenseCheckPackageUpdates;
 use TeamNiftyGmbH\FluxLicense\Console\Commands\FluxLicenseSendUpdate;
 use TeamNiftyGmbH\FluxLicense\Console\Commands\Install;
@@ -88,6 +90,8 @@ class FluxLicenseServiceProvider extends ServiceProvider
             MaintenanceEnd::class,
         ]);
 
+        $this->censorFiskalyKeysInFlare();
+
         // Livewire boots its hooks before this provider's boot() runs
         ComponentHookRegistry::register(ConfirmBillableUserActivation::class);
 
@@ -96,5 +100,24 @@ class FluxLicenseServiceProvider extends ServiceProvider
             $scheduler->command(FluxLicenseSendUpdate::class)->daily();
             $scheduler->command(FluxLicenseCheckPackageUpdates::class)->dailyAt('03:00');
         });
+    }
+
+    /**
+     * The fiskaly endpoint receives a unit key in its body; an error report must not carry it to Flare.
+     */
+    protected function censorFiskalyKeysInFlare(): void
+    {
+        if (! class_exists(FlareServiceProvider::class)) {
+            return;
+        }
+
+        $censor = fn (FlareConfig $config) => $config->censorBodyFields('api_key', 'api_secret');
+
+        // Flare may have registered before or after this provider; the Redactor reads the config lazily.
+        if ($this->app->has(FlareConfig::class)) {
+            $censor($this->app->make(FlareConfig::class));
+        } else {
+            FlareServiceProvider::configure($censor);
+        }
     }
 }

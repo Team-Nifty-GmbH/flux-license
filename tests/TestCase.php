@@ -46,6 +46,7 @@ abstract class TestCase extends BaseTestCase
             FluxServiceProvider::class,
             WebPushServiceProvider::class,
             ServiceProvider::class,
+            \Spatie\LaravelFlare\FlareServiceProvider::class,
             FluxLicenseServiceProvider::class,
         ];
     }
