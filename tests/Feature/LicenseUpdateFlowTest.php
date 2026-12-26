@@ -4,7 +4,10 @@ use FluxErp\Actions\User\CreateUser;
 use FluxErp\Actions\User\UpdateUser;
 use FluxErp\Models\User;
 use FluxErp\Settings\CoreSettings;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use TeamNiftyGmbH\FluxLicense\Jobs\ReportUserActivation;
@@ -176,4 +179,33 @@ test('multiple user operations trigger multiple license updates', function (): v
     ])->validate()->execute();
 
     Http::assertSentCount(2);
+});
+
+test('a user is created and updated while the license server cannot be reached', function (): void {
+    Exceptions::fake();
+    Http::fake(function (Request $request, array $options): never {
+        expect($options['connect_timeout'])->toBe(3)
+            ->and($options['timeout'])->toBe(10);
+
+        throw new ConnectionException('Could not resolve host');
+    });
+
+    $user = CreateUser::make([
+        'firstname' => 'Offline',
+        'lastname' => 'User',
+        'email' => 'offline@example.com',
+        'password' => 'Password123!',
+        'user_code' => 'OU',
+        'language_id' => $this->defaultLanguage->getKey(),
+        'is_active' => true,
+    ])->validate()->execute();
+
+    UpdateUser::make([
+        'id' => $user->getKey(),
+        'firstname' => 'Changed',
+    ])->validate()->execute();
+
+    expect($user->refresh()->firstname)->toBe('Changed');
+    Exceptions::assertReported(ConnectionException::class);
+    Exceptions::assertReportedCount(2);
 });
