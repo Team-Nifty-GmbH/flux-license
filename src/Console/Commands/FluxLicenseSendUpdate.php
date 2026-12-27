@@ -35,7 +35,8 @@ class FluxLicenseSendUpdate extends Command
             ->get(['tenant_user.user_id', 'tenants.id', 'tenants.name'])
             ->groupBy('user_id');
 
-        $response = Http::post(
+        // Saving a user waits for this
+        $response = Http::connectTimeout(3)->timeout(10)->post(
             'https://flux.team-nifty.com/api/flux-licenses/' . app(CoreSettings::class)->license_key,
             [
                 'active_users' => User::query()->where('is_active', true)->count(),

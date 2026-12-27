@@ -47,17 +47,14 @@ class FluxLicenseServiceProvider extends ServiceProvider
 
         Event::listen([MigrationsEnded::class, NoPendingMigrations::class], ReportInstalledPackages::class);
 
+        // An unreachable license server must not undo saving the user, the daily run reports it again
         Event::listen(
-            'action.executed: ' . resolve_static(UpdateUser::class, 'class'),
+            [
+                'action.executed: ' . resolve_static(CreateUser::class, 'class'),
+                'action.executed: ' . resolve_static(UpdateUser::class, 'class'),
+            ],
             function (): void {
-                Artisan::call('flux-license:send-update');
-            }
-        );
-
-        Event::listen(
-            'action.executed: ' . resolve_static(CreateUser::class, 'class'),
-            function (): void {
-                Artisan::call('flux-license:send-update');
+                rescue(fn (): int => Artisan::call('flux-license:send-update'));
             }
         );
 
