@@ -47,3 +47,13 @@ php artisan flux-license:maintenance-begin
 sudo chronyc makestep || sudo systemctl restart systemd-timesyncd   # correct the clock after the pause
 php artisan flux-license:maintenance-end --health-url=https://example.com/up
 ```
+
+## Adding to the system status
+
+`GET /api/flux-license/system-status` answers the license server, authenticated with the license key. Another package adds its own block without depending on this one: tag a class with a `systemStatus(): array` method in its service provider and return the data under a key of its own.
+
+```php
+$this->app->tag(RegisterStatus::class, 'flux-license.system-status');
+```
+
+A contributor that throws is reported and left out, and it never replaces a key of the status itself.

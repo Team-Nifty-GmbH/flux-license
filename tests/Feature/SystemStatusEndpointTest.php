@@ -217,4 +217,61 @@ describe('System Status Endpoint', function (): void {
 
         $response->assertStatus(429);
     });
+
+    it('adds what other packages contribute and keeps its own keys', function (): void {
+        app()->bind('test.contributor', fn () => new class()
+        {
+            public function systemStatus(): array
+            {
+                return ['pos' => ['registers' => [['id' => 7]]], 'laravel' => 'replaced'];
+            }
+        });
+        app()->tag('test.contributor', 'flux-license.system-status');
+
+        $response = $this->getJson('/api/flux-license/system-status', [
+            'Authorization' => 'Bearer test-license-key-12345',
+        ])->assertOk();
+
+        expect($response->json('pos.registers'))->toBe([['id' => 7]])
+            ->and($response->json('laravel.version'))->toBe(app()->version());
+    });
+
+    it('answers without a contributor that fails', function (): void {
+        app()->bind('test.failing', fn () => new class()
+        {
+            public function systemStatus(): array
+            {
+                throw new RuntimeException('broken');
+            }
+        });
+        app()->tag('test.failing', 'flux-license.system-status');
+
+        $response = $this->getJson('/api/flux-license/system-status', [
+            'Authorization' => 'Bearer test-license-key-12345',
+        ])->assertOk();
+
+        expect($response->json('php.version'))->toBe(PHP_VERSION)
+            ->and($response->json())->not->toHaveKey('pos');
+    });
+
+    it('never asks a contributor without a valid license key', function (): void {
+        $asked = false;
+        app()->bind('test.watched', function () use (&$asked) {
+            $asked = true;
+
+            return new class()
+            {
+                public function systemStatus(): array
+                {
+                    return ['pos' => []];
+                }
+            };
+        });
+        app()->tag('test.watched', 'flux-license.system-status');
+
+        $this->getJson('/api/flux-license/system-status', ['Authorization' => 'Bearer wrong'])
+            ->assertUnauthorized();
+
+        expect($asked)->toBeFalse();
+    });
 });
