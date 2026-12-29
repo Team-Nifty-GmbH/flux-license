@@ -12,6 +12,12 @@ use TeamNiftyGmbH\FluxLicense\Support\InstalledPackages;
 
 class SystemStatusController
 {
+    /**
+     * Container tag for what another package adds to the status, without needing this one: a class with
+     * systemStatus(): array, returning its data under a key of its own.
+     */
+    public const CONTRIBUTOR_TAG = 'flux-license.system-status';
+
     public function __invoke(Request $request): JsonResponse
     {
         $licenseKey = app(CoreSettings::class)->license_key;
@@ -21,6 +27,8 @@ class SystemStatusController
         }
 
         return response()->json([
+            // First, so a contributor never replaces a key of the status itself.
+            ...$this->contributed(),
             'laravel' => [
                 'version' => app()->version(),
                 'environment' => app()->environment(),
@@ -86,6 +94,20 @@ class SystemStatusController
             'packages' => InstalledPackages::all(),
             'active_users' => User::query()->where('is_active', true)->count(),
         ]);
+    }
+
+    /**
+     * A contributor that fails is reported and left out: the rest of the status still arrives.
+     */
+    protected function contributed(): array
+    {
+        $contributed = [];
+
+        foreach (app()->tagged(static::CONTRIBUTOR_TAG) as $contributor) {
+            $contributed = [...$contributed, ...rescue(fn (): array => $contributor->systemStatus(), [])];
+        }
+
+        return $contributed;
     }
 
     protected function getBroadcastingInfo(): array
